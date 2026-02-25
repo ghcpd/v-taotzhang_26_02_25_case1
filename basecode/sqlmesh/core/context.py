@@ -161,9 +161,29 @@ class BaseContext(abc.ABC):
 
         Returns:
             The physical table name.
+
+        Note:
+            The internal snapshot/model table mapping stores names using SQLMesh's
+            normalized (typically double-quoted) format. For user-facing APIs like
+            ``fetchdf()`` we need to return names quoted according to the configured
+            dialect (e.g., backticks for BigQuery / Spark / MySQL).
         """
         model_name = normalize_model_name(model_name, self.default_catalog, self.default_dialect)
-        return self._model_tables[model_name]
+        physical_name = self._model_tables[model_name]
+
+        # If no dialect is configured, preserve legacy behavior.
+        if not self.default_dialect:
+            return physical_name
+
+        try:
+            table_exp = exp.to_table(physical_name, dialect=self.default_dialect)
+            return exp.table_name(table_exp, dialect=self.default_dialect)
+        except Exception:
+            # In case parsing fails for any reason, fall back to the stored name.
+            logger.debug(
+                "Failed to re-render table name %s for dialect %s", physical_name, self.default_dialect
+            )
+            return physical_name
 
     def fetchdf(
         self, query: t.Union[exp.Expression, str], quote_identifiers: bool = False

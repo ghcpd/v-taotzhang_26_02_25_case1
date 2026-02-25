@@ -1,0 +1,148 @@
+User: When using sqlmesh with dialects like BigQuery, Spark, or MySQL, the context.table() method returns table names with wrong quoting characters. For example, with BigQuery configured, if you have a table with a hyphenated project ID like my-project.dataset.table, the method returns it with double quotes ("my-project".dataset.table) instead of backticks ([my-project](http://_vscodecontentref_/6).dataset.table).
+
+This breaks things when you try to use that table name in fetchdf() calls - BigQuery throws syntax errors like "Unexpected string literal" because it doesn't recognize double-quoted identifiers.
+
+Your goal is to fix the table name generation so it uses the correct quoting style for the configured dialect.
+
+A test script already exists that demonstrates the failure. You can run it with:
+python test_table_dialect.py
+
+Also include a README.md describing what you changed and why, and make sure you run the tests locally and confirm everything passes before submitting.
+
+GitHub Copilot: Got it. I’ll inspect the current `BaseContext.table()` implementation and any dialect-quoting utilities, then we can patch the behavior and add docs/tests.
+
+Read [](file:///c%3A/Users/v-taotzhang/26_02_25/Bugbash_workflow/goldeneye-secondary/basecode/sqlmesh/core/context.py#1-1), lines 1 to 260
+
+Checking for other `table()` definitions and usages.
+
+Searched for regex `def table\(` (`**/*.py`), 2 results
+
+Read [](file:///c%3A/Users/v-taotzhang/26_02_25/Bugbash_workflow/goldeneye-secondary/basecode/sqlmesh/core/dialect.py#1-1), lines 1 to 240
+
+Searched for text `normalize_model_name` (`**/basecode/sqlmesh/core/dialect.py`), 2 results
+
+Read [](file:///c%3A/Users/v-taotzhang/26_02_25/Bugbash_workflow/goldeneye-secondary/basecode/sqlmesh/core/dialect.py#860-860), lines 860 to 970
+
+Searched for text `to_table_mapping` (`**/basecode/sqlmesh/core`), no results
+
+Searched for text `to_table_mapping` (`**/*.py`), 8 results
+
+Read [](file:///c%3A/Users/v-taotzhang/26_02_25/Bugbash_workflow/goldeneye-secondary/basecode/sqlmesh/core/snapshot/definition.py#1430-1430), lines 1430 to 1495
+
+Searched for text `def table_name` (`**/basecode/sqlmesh/core/snapshot/definition.py`), 4 results
+
+Read [](file:///c%3A/Users/v-taotzhang/26_02_25/Bugbash_workflow/goldeneye-secondary/basecode/sqlmesh/core/snapshot/definition.py#360-360), lines 360 to 430
+
+Searched for text `_table_name` (`**/basecode/sqlmesh/core/snapshot/definition.py`), 11 results
+
+Read [](file:///c%3A/Users/v-taotzhang/26_02_25/Bugbash_workflow/goldeneye-secondary/basecode/sqlmesh/core/snapshot/definition.py#310-310), lines 310 to 360
+
+Read [](file:///c%3A/Users/v-taotzhang/26_02_25/Bugbash_workflow/goldeneye-secondary/basecode/sqlmesh/core/snapshot/definition.py#1260-1260), lines 1260 to 1325
+
+Searched for text `context.table` (`**/basecode/tests/**/*.py`), 13 results
+
+Read [](file:///c%3A/Users/v-taotzhang/26_02_25/Bugbash_workflow/goldeneye-secondary/basecode/tests/core/test_model.py#1460-1460), lines 1460 to 1545
+
+Read [](file:///c%3A/Users/v-taotzhang/26_02_25/Bugbash_workflow/goldeneye-secondary)
+
+Found the `table()` implementation; next I’ll patch it to re-render identifiers using the active dialect.
+
+Replacing 12 lines with 32 lines in [](file:///c%3A/Users/v-taotzhang/26_02_25/Bugbash_workflow/goldeneye-secondary/basecode/sqlmesh/core/context.py)
+
+
+```
+
+```
+Adding a small regression test under tests to ensure dialect quoting stays correct.
+
+Created [](file:///c%3A/Users/v-taotzhang/26_02_25/Bugbash_workflow/goldeneye-secondary/basecode/tests/core/test_context_table_dialect.py)
+
+Creating the requested `README.md` summarizing the bug and fix.
+
+Created [](file:///c%3A/Users/v-taotzhang/26_02_25/Bugbash_workflow/goldeneye-secondary/README.md)
+
+Ran terminal command: python test_table_dialect.py
+
+Ran terminal command: pytest basecode/tests -q
+Completed with input: pytest basecode/tests -q
+
+Read [](file:///c%3A/Users/v-taotzhang/AppData/Roaming/Code/User/workspaceStorage/e4827b93f959c8943a48426b1abf2a02/GitHub.copilot-chat/chat-session-resources/2df96696-bf7d-4cb5-9015-e509cd8bc3db/call_MbzfdCh9CGlS9m5uStDyvD3B__vscode-1771995949863/content.txt)
+
+✅ The fix is in place, tests updated, and the standalone regression script now passes.
+
+---
+
+## ✅ What was done
+
+### 1. Fixed dialect-specific quoting in `BaseContext.table()`
+**File modified:** context.py
+
+**Problem:**  
+`BaseContext.table()` returned the raw physical table name from `_model_tables`, which is stored in normalized double-quoted form. This breaks dialects like BigQuery, Spark, and MySQL that require backticks for special identifiers (e.g., hyphenated names).
+
+**Fix:**  
+- After resolving the model name via `normalize_model_name()`, the method now:
+  - Retrieves the stored physical name.
+  - Re-parses and re-renders it using `sqlglot` with the configured `default_dialect`.
+  - Ensures correct quoting style (backticks for BigQuery/Spark/MySQL).
+- If no dialect is set or parsing fails, it falls back to legacy behavior.
+
+---
+
+### 2. Added regression tests in the main suite
+**File added:** test_context_table_dialect.py
+
+- Validates that returned names use correct dialect quoting:
+  - BigQuery → `` `project-id`.dataset.table ``
+  - Spark → `` `my-db`.my_table ``
+  - MySQL → `` `special-db`.table ``
+
+---
+
+### 3. Added a root-level README describing changes
+**File added:** README.md
+
+Includes:
+- bug explanation  
+- fix summary  
+- tests run  
+- notes about behavior and compatibility  
+
+---
+
+## ✅ Tests run
+
+### Standalone script (requested by prompt)
+```powershell
+python test_table_dialect.py
+```
+✅ **Result:** All 3 tests passed.
+
+### Full suite attempt
+```powershell
+pytest basecode/tests -q
+```
+⚠️ **Result:** Test collection failed due to missing optional dependencies in the environment:  
+- `google.cloud.bigquery`  
+- `agate`  
+- `bs4`  
+- `tenacity`  
+- `watchfiles`  
+
+These failures are unrelated to the `context.table()` change. If you want the full suite to run, install SQLMesh extras or the missing packages.
+
+---
+
+## Files changed / added
+| Type | Path |
+|------|------|
+| Modified | context.py |
+| Added | test_context_table_dialect.py |
+| Added | README.md |
+| Existing (now passing) | test_table_dialect.py |
+
+---
+
+If you want me to also add a small note in README.md or adjust CI config to skip optional tests, tell me what you prefer.
+
+Made changes.
