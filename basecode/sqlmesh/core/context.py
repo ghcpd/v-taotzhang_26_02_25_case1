@@ -60,6 +60,7 @@ from sqlmesh.core.console import Console, get_console
 from sqlmesh.core.context_diff import ContextDiff
 from sqlmesh.core.dialect import (
     format_model_expressions,
+    format_table_name_for_dialect,
     normalize_model_name,
     pandas_to_sql,
     parse,
@@ -163,7 +164,13 @@ class BaseContext(abc.ABC):
             The physical table name.
         """
         model_name = normalize_model_name(model_name, self.default_catalog, self.default_dialect)
-        return self._model_tables[model_name]
+        physical_table_name = self._model_tables[model_name]
+
+        # Render the physical name using the dialect's quoting rules so callers get
+        # backtick-quoted identifiers for dialects like BigQuery / Spark / MySQL.
+        return format_table_name_for_dialect(
+            physical_table_name, dialect=self.default_dialect, default_catalog=self.default_catalog
+        )
 
     def fetchdf(
         self, query: t.Union[exp.Expression, str], quote_identifiers: bool = False

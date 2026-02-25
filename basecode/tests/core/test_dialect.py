@@ -467,3 +467,25 @@ def test_model_normalization_quote_flexibility():
     # It doesn't work the other way which is what we currently expect
     with pytest.raises(ParseError):
         normalize_model_name("`catalog`.`db`.`table`", default_catalog=None, dialect=None)
+
+
+def test_format_table_name_for_dialect_backticks():
+    from sqlmesh.core.dialect import format_table_name_for_dialect
+
+    # BigQuery / Spark / MySQL should render backticks instead of double quotes
+    assert format_table_name_for_dialect('"project-id"."dataset"."table"', dialect="bigquery") in {
+        "`project-id`.dataset.table",
+        "`project-id`.`dataset`.`table`",
+    }
+    assert "`my-db`" in format_table_name_for_dialect('"my-db"."tbl"', dialect="spark")
+    assert "`special-db`" in format_table_name_for_dialect('"special-db"."tbl"', dialect="mysql")
+
+
+def test_format_table_name_for_dialect_default_quotes():
+    from sqlmesh.core.dialect import format_table_name_for_dialect
+
+    # Dialects like DuckDB / Snowflake should keep double quotes
+    assert (
+        format_table_name_for_dialect('"foo"', dialect="duckdb")
+        == '"foo"'
+    )
