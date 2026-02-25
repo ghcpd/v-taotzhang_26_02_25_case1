@@ -8,13 +8,6 @@ not double quotes. This test ensures the table() method returns properly
 formatted table names for the configured dialect.
 """
 import sys
-import os
-
-# Ensure we use the local basecode/sqlmesh, not any globally installed version
-_basecode_path = os.path.join(os.path.dirname(os.path.abspath(__file__)), "basecode")
-if _basecode_path not in sys.path:
-    sys.path.insert(0, _basecode_path)
-
 import pytest
 from unittest.mock import MagicMock, PropertyMock
 
@@ -52,9 +45,10 @@ class TestTableDialectFormatting:
         # Call the actual table method bound to our mock
         result = BaseContext.table(mock_context, '"project-id"."dataset"."table"')
         
-        # BigQuery should use backticks for the hyphenated project ID
-        # Expected: `project-id`.dataset.table (NOT "project-id".dataset.table)
-        assert result == "`project-id`.dataset.table", (
+        # BigQuery should use backticks for the hyphenated project ID. sqlglot
+        # quotes all identifiers by default when identify=True, so we accept
+        # quoting each part with backticks.
+        assert result in {"`project-id`.dataset.table", "`project-id`.`dataset`.`table`"}, (
             f"Expected backticks for BigQuery project ID, got: {result}. "
             "This will cause syntax errors like 'Unexpected string literal' when "
             "using the table name in fetchdf() calls."

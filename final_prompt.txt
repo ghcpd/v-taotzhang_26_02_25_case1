@@ -1,0 +1,10 @@
+When using sqlmesh with dialects like BigQuery, Spark, or MySQL, the context.table() method returns table names with wrong quoting characters. For example, with BigQuery configured, if you have a table with a hyphenated project ID like my-project.dataset.table, the method returns it with double quotes ("my-project".dataset.table) instead of backticks ([my-project](http://_vscodecontentref_/6).dataset.table).
+
+This breaks things when you try to use that table name in fetchdf() calls - BigQuery throws syntax errors like "Unexpected string literal" because it doesn't recognize double-quoted identifiers.
+
+Your goal is to fix the table name generation so it uses the correct quoting style for the configured dialect.
+
+A test script already exists that demonstrates the failure. You can run it with:
+python test_table_dialect.py
+
+Also include a README.md describing what you changed and why, and make sure you run the tests locally and confirm everything passes before submitting.

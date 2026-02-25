@@ -911,6 +911,40 @@ def normalize_model_name(
     return exp.table_name(normalize_identifiers(table, dialect=dialect), identify=True)
 
 
+def format_table_name_for_dialect(
+    table: str | exp.Table,
+    dialect: DialectType = None,
+    default_catalog: t.Optional[str] = None,
+) -> str:
+    """
+    Render a table / model name using the quoting rules of the given dialect.
+
+    This is intentionally kept separate from normalize_model_name, which normalizes
+    identifiers but intentionally leaves quoting dialect-agnostic. We need a dialected
+    rendering for user-facing helpers like context.table() so BigQuery / Spark / MySQL
+    style quoting (backticks) is returned instead of double quotes.
+    """
+
+    try:
+        table_expr = exp.to_table(table, dialect=dialect)
+    except Exception:
+        # Fall back to dialect-agnostic parsing if the target dialect rejects the
+        # current quoting style (e.g. "project-id" when dialect is bigquery)
+        table_expr = exp.to_table(table)
+
+    table_expr = set_default_catalog(table_expr, default_catalog)
+    table_expr = normalize_identifiers(table_expr, dialect=dialect)
+
+    # identify=True forces quoting where needed using the dialect's quote characters.
+    # Passing dialect ensures BigQuery / Spark / MySQL use backticks instead of double quotes.
+    try:
+        return exp.table_name(table_expr, dialect=dialect, identify=True)
+    except TypeError:
+        # Older sqlglot signatures may not accept dialect on table_name; fall back
+        # to Expression.sql which always accepts dialect+identify.
+        return table_expr.sql(dialect=dialect, identify=True)
+
+
 def find_tables(
     expression: exp.Expression, default_catalog: t.Optional[str], dialect: DialectType = None
 ) -> t.Set[str]:

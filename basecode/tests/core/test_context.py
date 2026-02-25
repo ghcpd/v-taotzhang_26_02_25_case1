@@ -602,3 +602,66 @@ def test_default_catalog_connections(copy_to_temp_path: t.Callable):
     )
     context = Context(paths=copy_to_temp_path("examples/sushi"), config=config)
     assert context.default_catalog == "catalog"
+
+
+def _make_mock_context_for_table(dialect: str, mapping: dict, default_catalog: str | None = None):
+    from sqlmesh.core.context import BaseContext
+    from unittest.mock import MagicMock
+
+    mock_context = MagicMock(spec=BaseContext)
+    mock_context.default_dialect = dialect
+    mock_context.default_catalog = default_catalog
+    mock_context._model_tables = mapping
+    return mock_context
+
+
+def test_context_table_uses_dialect_specific_quoting_bigquery():
+    from sqlmesh.core.context import BaseContext
+
+    # Stored with double quotes (legacy/default normalization)
+    mapping = {'"project-id"."dataset"."table"': '"project-id".dataset.table'}
+    ctx = _make_mock_context_for_table("bigquery", mapping)
+
+    result = BaseContext.table(ctx, '"project-id"."dataset"."table"')
+
+    # Expect BigQuery-style backticks (sqlglot may quote all identifiers or only those
+    # needing quotes depending on version/signature used).
+    assert result in {"`project-id`.dataset.table", "`project-id`.`dataset`.`table`"}
+    assert "\"project-id\"" not in result
+
+
+def test_context_table_uses_dialect_specific_quoting_spark():
+    from sqlmesh.core.context import BaseContext
+
+    mapping = {'"my-db"."my_table"': '"my-db".my_table'}
+    ctx = _make_mock_context_for_table("spark", mapping)
+
+    result = BaseContext.table(ctx, '"my-db"."my_table"')
+
+    assert "`my-db`" in result
+    assert '"my-db"' not in result
+
+
+def test_context_table_uses_dialect_specific_quoting_mysql():
+    from sqlmesh.core.context import BaseContext
+
+    mapping = {'"special-db"."table"': '"special-db".table'}
+    ctx = _make_mock_context_for_table("mysql", mapping)
+
+    result = BaseContext.table(ctx, '"special-db"."table"')
+
+    assert "`special-db`" in result
+    assert '"special-db"' not in result
+
+
+def test_context_table_default_dialect_unmodified():
+    """
+    Ensure we don't regress existing behavior for dialects that use double quotes by default.
+    """
+
+    from sqlmesh.core.context import BaseContext
+
+    mapping = {'"foo"': '"foo"'}
+    ctx = _make_mock_context_for_table("duckdb", mapping)
+
+    assert BaseContext.table(ctx, '"foo"') == '"foo"'
