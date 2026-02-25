@@ -8,13 +8,6 @@ not double quotes. This test ensures the table() method returns properly
 formatted table names for the configured dialect.
 """
 import sys
-import os
-
-# Ensure we use the local basecode/sqlmesh, not any globally installed version
-_basecode_path = os.path.join(os.path.dirname(os.path.abspath(__file__)), "basecode")
-if _basecode_path not in sys.path:
-    sys.path.insert(0, _basecode_path)
-
 import pytest
 from unittest.mock import MagicMock, PropertyMock
 
