@@ -3,7 +3,7 @@ import pathlib
 import typing as t
 from datetime import date, timedelta
 from tempfile import TemporaryDirectory
-from unittest.mock import PropertyMock, call, patch
+from unittest.mock import PropertyMock, call, patch, MagicMock
 
 import freezegun
 import pytest
@@ -41,6 +41,45 @@ def test_global_config(copy_to_temp_path: t.Callable):
     context = Context(paths=copy_to_temp_path("examples/sushi"))
     assert context.config.dialect == "duckdb"
     assert context.config.time_column_format == "%Y-%m-%d"
+
+
+def test_table_dialect_formatting():
+    """Ensure the :meth:`~sqlmesh.core.context.BaseContext.table` method
+    returns identifiers quoted for the configured dialect.
+
+    The underlying ``_model_tables`` mapping is deliberately populated with
+    strings using double quotes (the historical behavior).  The context should
+    reformat the value on the way out when a dialect is set.
+    """
+    from sqlmesh.core.context import BaseContext
+
+    for dialect, key, value, expected in [
+        (
+            "bigquery",
+            '"project-id"."dataset"."table"',
+            '"project-id".dataset.table',
+            "`project-id`.dataset.table",
+        ),
+        (
+            "spark",
+            '"my-db"."my_table"',
+            '"my-db".my_table',
+            "`my-db`",
+        ),
+        (
+            "mysql",
+            '"special-db"."table"',
+            '"special-db".table',
+            "`special-db`",
+        ),
+    ]:
+        mock_context = MagicMock(spec=BaseContext)
+        mock_context.default_dialect = dialect
+        mock_context.default_catalog = None
+        mock_context._model_tables = {key: value}
+
+        result = BaseContext.table(mock_context, key)
+        assert expected in result, f"{dialect} quoting incorrect: {result}"
 
 
 def test_named_config(copy_to_temp_path: t.Callable):

@@ -156,14 +156,42 @@ class BaseContext(abc.ABC):
     def table(self, model_name: str) -> str:
         """Gets the physical table name for a given model.
 
+        The value stored in ``_model_tables`` comes directly from the
+        underlying snapshot and is normalized with *double quotes* regardless
+        of the configured dialect. For most dialects this is fine, but engines
+        like BigQuery, Spark and MySQL require *backticks* for identifiers
+        containing special characters (e.g. hyphens in project or database
+        names).  Historically the table name returned here was used verbatim in
+        ``fetchdf`` calls, which caused syntax errors when the quoting didn't
+        match the dialect.
+
+        To avoid that problem we now re‑serialize the resolved table name using
+        the context's ``default_dialect``.  The lookup key remains unchanged to
+        preserve backwards compatibility with existing mappings.
+
         Args:
             model_name: The model name.
 
         Returns:
-            The physical table name.
+            The physical table name quoted according to the current dialect.
         """
+        # Normalize the input so it matches the keys in ``_model_tables``.
         model_name = normalize_model_name(model_name, self.default_catalog, self.default_dialect)
-        return self._model_tables[model_name]
+        table_name = self._model_tables[model_name]
+
+        # Re‑quote the string using the engine dialect.  ``exp.to_table``
+        # is forgiving about the quoting style of the input (it accepts both
+        # backticks and double quotes) so we can round‑trip safely.
+        if self.default_dialect:
+            try:
+                table_expr = exp.to_table(table_name)
+                table_name = table_expr.sql(dialect=self.default_dialect)
+            except Exception:  # pragma: no cover - defensive
+                # If for some reason parsing fails just fall back to the raw
+                # value.  It's better to return something than raise an
+                # unrelated error during look-up.
+                pass
+        return table_name
 
     def fetchdf(
         self, query: t.Union[exp.Expression, str], quote_identifiers: bool = False
